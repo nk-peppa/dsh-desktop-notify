@@ -1,0 +1,11 @@
+# Runtime artifacts
+node_modules/
+*.log
+tests/tmp-*/
+tests/*.log
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

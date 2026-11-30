@@ -1,0 +1,4 @@
+# Inserts the desktop notification Host plugin and its browser half.
+- insert:
+    - id: dsh-desktop-notify
+      name: '@local/dsh-desktop-notify'
