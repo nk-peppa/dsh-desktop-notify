@@ -129,7 +129,12 @@ function deliverAck(ack) {
 
 runInThisContext(readFileSync(clientPath, 'utf8'), { filename: 'client.js' })
 assert.ok(plugin !== undefined, 'client module registered itself')
-assert.deepEqual(plugin.inject, ['sessions', 'uiSession', 'uiWorkspace', 'locale', 'slots'])
+assert.deepEqual(plugin.inject, ['sessions', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'locale', 'slots'])
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+assert.equal(manifest.version, '0.3.0')
+assert.equal(manifest.engines.dsh, '^0.3.0-rc.2')
+assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-session-status'), 'the status service provider is ordered before this client plugin')
+pass('manifest targets DSH 0.3 and orders the Session status provider')
 
 // ---------------------------------------------------------------------------
 // Client context double: Session list rows, the status observable the plugin
@@ -615,4 +620,3 @@ assert.equal(posted.length, postedBefore, 'an unsupported host posts nothing')
 pass('non-Windows host keeps the plugin inert')
 
 console.log(`\nALL ${results.length} CLIENT CHECKS PASSED`)
-

@@ -24,13 +24,11 @@ const { apply } = await import(new URL('index.js', root).href)
 const routes = new Map()
 const effects = []
 let notificationContentTool
-let notificationContentToolOptions
 let completionPromptSection
 const fakeCtx = {
   logger: () => ({ info() {}, warn() {} }),
   inject(services, callback) {
-    assert.equal(services.length, 1)
-    if (services[0] === 'webServer') {
+    if (services.length === 1 && services[0] === 'webServer') {
       callback({
         effect(fn) {
           const dispose = fn()
@@ -47,7 +45,7 @@ const fakeCtx = {
       })
       return
     }
-    if (services[0] === 'tools') {
+    if (services.length === 2 && services[0] === 'tools' && services[1] === 'systemPrompt') {
       callback({
         effect(fn) {
           const dispose = fn()
@@ -55,24 +53,15 @@ const fakeCtx = {
           return dispose
         },
         tools: {
-          register(definition, options) {
+          register(definition) {
+            assert.equal(notificationContentTool, undefined, 'the tool is registered once')
             notificationContentTool = definition
-            notificationContentToolOptions = options
             return () => { notificationContentTool = undefined }
           },
         },
-      })
-      return
-    }
-    if (services[0] === 'systemPrompt') {
-      callback({
-        effect(fn) {
-          const dispose = fn()
-          effects.push(dispose)
-          return dispose
-        },
         systemPrompt: {
           section(options) {
+            assert.equal(completionPromptSection, undefined, 'the prompt section is registered once')
             completionPromptSection = options
             return () => { completionPromptSection = undefined }
           },
@@ -86,23 +75,16 @@ const fakeCtx = {
 
 apply(fakeCtx)
 assert.equal(routes.size, 7, 'seven routes are mounted')
+for (const [path, route] of routes) assert.equal(route.auth, 'anonymous', `${path} keeps its own origin fence`)
 assert.ok(routes.has('/dsh-desktop-notify/capabilities'))
 assert.ok(routes.has('/dsh-desktop-notify/notify'))
 assert.ok(routes.has('/dsh-desktop-notify/agent-content'))
 assert.ok(routes.has('/dsh-desktop-notify/completion-content'))
-assert.ok(completionPromptSection !== undefined, 'the completion-content prompt section is registered')
-assert.ok(String(completionPromptSection.text).includes('desktop_notification_content'))
-assert.equal(typeof notificationContentToolOptions?.when, 'function', 'the tool is gated by the switch')
-assert.equal(notificationContentToolOptions.when(), false, 'the tool is hidden while the switch is off')
+assert.equal(notificationContentTool, undefined, 'the tool is absent while the switch is off')
+assert.equal(completionPromptSection, undefined, 'the prompt section is absent while the switch is off')
 assert.ok(routes.has('/dsh-desktop-notify/acks'))
 assert.ok(routes.has('/dsh-desktop-notify/dismiss'))
 assert.ok(routes.has('/dsh-desktop-notify/diagnostics'))
-assert.ok(routes.has('/dsh-desktop-notify/agent-content'))
-assert.ok(notificationContentTool !== undefined, 'the notification content tool is registered')
-assert.equal(notificationContentTool.name, 'desktop_notification_content')
-assert.equal(typeof notificationContentTool.execute, 'function')
-assert.ok(String(notificationContentTool.description).includes('{session}'))
-assert.ok(String(notificationContentTool.description).includes('{summary}'))
 
 const server = createServer((request, response) => {
   const pathname = new URL(String(request.url), 'http://localhost').pathname
@@ -143,18 +125,24 @@ assert.equal(initialContent.status, 200)
 assert.deepEqual(initialContent.value, { enabled: false, templates: {} })
 pass('agent content starts disabled with no template overrides')
 
-const deniedSet = await notificationContentTool.execute({ action: 'set', content: JSON.stringify({ completion: { lines: ['x'] } }) })
-assert.match(String(deniedSet), /Rejected/)
-pass('the tool rejects template edits while the switch is off')
+assert.equal(notificationContentTool, undefined, 'no tool is registered while the switch is off')
+pass('the tool is hidden while the switch is off')
 
 const enabledResponse = await json('POST', '/dsh-desktop-notify/agent-content', { enabled: true })
 assert.equal(enabledResponse.status, 200)
 assert.equal(enabledResponse.value.enabled, true)
-assert.equal(notificationContentToolOptions.when(), true, 'the tool becomes visible once the switch is on')
+assert.ok(notificationContentTool !== undefined, 'the notification content tool is registered')
+assert.equal(notificationContentTool.name, 'desktop_notification_content')
+assert.equal(typeof notificationContentTool.execute, 'function')
+assert.ok(String(notificationContentTool.description).includes('{session}'))
+assert.ok(String(notificationContentTool.description).includes('{summary}'))
+assert.ok(completionPromptSection !== undefined, 'the completion-content prompt section is registered')
+assert.ok(String(completionPromptSection.text).includes('desktop_notification_content'))
+pass('turning the switch on registers the tool and its prompt section')
 
 const completionSaved = await notificationContentTool.execute(
   { action: 'completion', lines: ['完成 A', '完成 B'] },
-  { agent: { session: { id: 'session-completion-1' } } },
+  { agent: { id: 'session-completion-1' } },
 )
 assert.match(String(completionSaved), /Saved the completion notification/)
 const completionRead = await json('GET', '/dsh-desktop-notify/completion-content?session=session-completion-1')
@@ -165,7 +153,7 @@ const completionWithoutAgent = await notificationContentTool.execute({ action: '
 assert.match(String(completionWithoutAgent), /not attached to a session/)
 const completionInvalid = await notificationContentTool.execute(
   { action: 'completion', lines: ['ok', 'bad', 'too many'] },
-  { agent: { session: { id: 'session-completion-2' } } },
+  { agent: { id: 'session-completion-2' } },
 )
 assert.match(String(completionInvalid), /Rejected/)
 pass('the completion action stores per-session agent-written text and is consumed once')
@@ -215,6 +203,12 @@ assert.match(String(resetResult), /reset/i)
 const afterReset = await json('GET', '/dsh-desktop-notify/agent-content')
 assert.deepEqual(afterReset.value.templates, {})
 pass('the tool reset action clears overrides')
+
+const disabledResponse = await json('POST', '/dsh-desktop-notify/agent-content', { enabled: false })
+assert.equal(disabledResponse.status, 200)
+assert.equal(notificationContentTool, undefined, 'turning the switch off unregisters the tool')
+assert.equal(completionPromptSection, undefined, 'turning the switch off removes the prompt section')
+pass('turning the switch off removes the tool and its prompt section')
 
 // --- capabilities -----------------------------------------------------------
 const capabilities = await json('GET', '/dsh-desktop-notify/capabilities')
@@ -384,4 +378,3 @@ pass('unload removes routes and starts registry cleanup')
 
 await new Promise(resolve => server.close(resolve))
 console.log(`\nALL ${results.length} HOST CHECKS PASSED`)
-

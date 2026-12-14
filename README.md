@@ -3,6 +3,28 @@
 Windows system notifications for DeepSeek Harness sessions. Repository:
 **https://github.com/nk-peppa/dsh-desktop-notify**
 
+This release (`0.3.0`) targets DeepSeek Harness **0.3.x** (verified against
+`0.3.0-rc.2`). The previous release for DSH `0.2.x` is tagged `v0.2.0`.
+
+### DSH 0.3 compatibility
+
+DSH 0.3 changed four surfaces this plugin uses. Version `0.2.0` is not
+compatible:
+
+- The local Host routes now explicitly use `auth: 'anonymous'`; DSH 0.3 defaults
+  undeclared routes to authenticated `required`, which would block the desktop
+  page's fetch calls. The plugin keeps its own loopback Host/Origin fence.
+- `tools.register(tool, { when })` was removed. The
+  `desktop_notification_content` tool and its system-prompt section are now
+  registered and disposed as the Plugins-page switch changes.
+- The Session identity for tool calls moved from `exec.agent.session.id` to
+  `exec.agent.id`, so per-session finish-notification text uses the new field
+  (with an older-field fallback).
+- The Session status table is provided by the separate
+  `@deepseek-ai/dsh-client-ui-session-status` client plugin. The browser half now
+  injects `uiSession.sessionStatus` and declares that package in
+  `dsh.client.inject`.
+
 ## Install on another computer
 
 Requirements: Windows 10/11 and DeepSeek Harness Desktop (this bundle uses the
@@ -123,11 +145,12 @@ switch off keeps the overrides on disk but stops applying them; clearing them is
 The plugin has a Host half and a browser half, in one bundle:
 
 - **Host half** (`index.js`): registers the per-user Windows toast identity
-  (`DeepSeek.Harness.Notify`), the `dshnotify:` action protocol, six loopback
+  (`DeepSeek.Harness.Notify`), the `dshnotify:` action protocol, seven loopback
   routes under `/dsh-desktop-notify` (`capabilities`, `diagnostics`, `notify`,
-  `dismiss`, `acks`, `agent-content`), and the `desktop_notification_content`
-  tool. It shows toasts through Windows PowerShell 5.1 and collects button clicks
-  written by the compiled click helper.
+  `dismiss`, `acks`, `agent-content`, `completion-content`), and the
+  `desktop_notification_content` tool. It shows toasts through Windows
+  PowerShell 5.1 and collects button clicks written by the compiled click
+  helper.
 - **Browser half** (`client.js`): watches the Session status projection for
   "running stopped", "a pending approval appeared", and "a pending question
   appeared" transitions, renders the notification text from the built-in strings

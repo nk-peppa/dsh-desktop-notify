@@ -2,7 +2,7 @@
  * Host half of the desktop notifications bundle.
  *
  * On Windows this half registers a per-user AppUserModelID for the toasts and a
- * protocol handler for their action buttons, then serves five loopback routes
+ * protocol handler for their action buttons, then serves seven loopback routes
  * used by the browser half (`client.js`):
  *
  *   GET  /dsh-desktop-notify/capabilities          platform support probe
@@ -289,6 +289,8 @@ export function apply(ctx) {
   let ackTimer
   let setupTask
   let disposed = false
+  /** Assigned while the tools/systemPrompt services are available; syncs the tool with the switch. */
+  let syncToolRegistration = () => {}
 
   /** Remember which Session and page one toast belongs to, and forget stale entries. */
   const rememberSession = (requestId, sessionId, token) => {
@@ -538,6 +540,9 @@ export function apply(ctx) {
       next.templates = validated.templates
     }
     writeAgentContent(next)
+    // The model-facing tool and its prompt section appear only while the
+    // switch is on; refresh their registration immediately.
+    syncToolRegistration()
     sendJson(response, 200, readAgentContent())
   }
 
@@ -581,7 +586,8 @@ export function apply(ctx) {
         return 'Rejected: the "Edit card content with the model" switch is off. Ask the user to enable it on the Desktop notifications bundle page in the Plugins page (the switch sits below the bundle description).'
       }
       if (action === 'completion') {
-        const sessionId = exec?.agent?.session?.id
+        // DSH 0.3 exposes the Session id as the Agent id; older releases nested it under `agent.session`.
+        const sessionId = exec?.agent?.id ?? exec?.agent?.session?.id
         if (sessionId === undefined || sessionId === null || String(sessionId) === '') {
           return 'Rejected: this call is not attached to a session, so there is no completion notification to write.'
         }
@@ -924,14 +930,17 @@ export function apply(ctx) {
   ctx.inject(['webServer'], (host) => {
     host.effect(() => {
       startSpool()
+      // DSH 0.3 route admission defaults to `required` (a live authenticated
+      // Peer). These routes are called by the local Web page; they stay
+      // anonymous and keep their own loopback/Origin fence instead.
       const routes = [
-        { kind: 'exact', path: `${ROUTE_PREFIX}/capabilities`, handler: handleCapabilities },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/diagnostics`, handler: handleDiagnostics },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/notify`, handler: handleNotify },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/dismiss`, handler: handleDismiss },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/acks`, handler: handleAcks },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/agent-content`, handler: handleAgentContent },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/completion-content`, handler: handleCompletionContent },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/capabilities`, auth: 'anonymous', handler: handleCapabilities },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/diagnostics`, auth: 'anonymous', handler: handleDiagnostics },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/notify`, auth: 'anonymous', handler: handleNotify },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/dismiss`, auth: 'anonymous', handler: handleDismiss },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/acks`, auth: 'anonymous', handler: handleAcks },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/agent-content`, auth: 'anonymous', handler: handleAgentContent },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/completion-content`, auth: 'anonymous', handler: handleCompletionContent },
       ]
       const disposers = routes.map(route => host.webServer.register(route))
       logInfo(`mounted Windows notification routes (supported=${String(supported)})`)
@@ -963,23 +972,51 @@ export function apply(ctx) {
     }, 'dsh-desktop-notify: loopback routes')
   })
 
-  ctx.inject(['tools'], (host) => {
-    host.effect(
-      () => host.tools.register(notificationContentTool, { when: () => readAgentContent().enabled }),
-      'dsh-desktop-notify: notification content tool',
-    )
-  })
-
-  ctx.inject(['systemPrompt'], (host) => {
-    host.effect(() => host.systemPrompt.section({
-      name: 'dsh-desktop-notify:completion-content',
-      order: 120,
-      text: [
-        'Model-edited desktop notifications: when the `desktop_notification_content` tool is available, call it with action `completion`',
-        'before you finish a reply, passing 1-2 short lines (at most 160 characters each) that will become this session\'s Windows',
-        'notification when the turn ends. Describe what you finished or what the user should check; `{session}` is replaced with the session name.',
-        'Skip this when the tool is not available or the turn is trivial.',
-      ].join(' '),
-    }), 'dsh-desktop-notify: completion content prompt section')
+  // DSH 0.3 removed the conditional `when` option from tool registration, so
+  // the plugin registers and unregisters the tool (and its prompt section)
+  // whenever the user's switch changes instead.
+  ctx.inject(['tools', 'systemPrompt'], (host) => {
+    host.effect(() => {
+      let disposeTool
+      let disposeSection
+      const apply = () => {
+        const enabled = readAgentContent().enabled
+        try {
+          if (enabled) {
+            if (disposeTool === undefined) disposeTool = host.tools.register(notificationContentTool)
+            if (disposeSection === undefined) {
+              disposeSection = host.systemPrompt.section({
+                name: 'dsh-desktop-notify:completion-content',
+                order: 120,
+                text: [
+                  'Model-edited desktop notifications: when the `desktop_notification_content` tool is available, call it with action `completion`',
+                  'before you finish a reply, passing 1-2 short lines (at most 160 characters each) that will become this session\'s Windows',
+                  'notification when the turn ends. Describe what you finished or what the user should check; `{session}` is replaced with the session name.',
+                  'Skip this when the tool is not available or the turn is trivial.',
+                ].join(' '),
+              })
+            }
+          } else {
+            if (disposeTool !== undefined) {
+              try { disposeTool() } catch { /* The registry may already be unloading. */ }
+              disposeTool = undefined
+            }
+            if (disposeSection !== undefined) {
+              try { disposeSection() } catch { /* The prompt registry may already be unloading. */ }
+              disposeSection = undefined
+            }
+          }
+        } catch (error) {
+          logWarn('could not update the notification content tool registration', error)
+        }
+      }
+      syncToolRegistration = apply
+      apply()
+      return () => {
+        syncToolRegistration = () => {}
+        try { disposeTool?.() } catch { /* The plugin is unloading. */ }
+        try { disposeSection?.() } catch { /* The plugin is unloading. */ }
+      }
+    }, 'dsh-desktop-notify: notification content tool')
   })
 }

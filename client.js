@@ -257,7 +257,9 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['sessions', 'uiSession', 'uiWorkspace', 'locale', 'slots'],
+      // DSH 0.3: the Session status table moved to its own service member; a
+      // reader must inject both `uiSession` and `uiSession.sessionStatus`.
+      inject: ['sessions', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace', 'locale', 'slots'],
       apply(ctx) {
         const translate = ctx.locale.bind(NS)
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'desktop-notify: dictionaries')

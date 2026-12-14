@@ -1,12 +1,15 @@
 {
   "name": "@local/dsh-desktop-notify",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Windows system notifications for DSH sessions: answer finished, approval needed, agent question, with toast actions that open the session or answer directly.",
   "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nk-peppa/dsh-desktop-notify.git"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
   },
   "scripts": {
     "test": "node tests/host-test.mjs && node tests/client-test.mjs",
@@ -37,7 +40,8 @@
       "platform": "web",
       "immediately": true,
       "inject": [
-        "@deepseek-ai/dsh-client-locale"
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-session-status"
       ]
     }
   }
