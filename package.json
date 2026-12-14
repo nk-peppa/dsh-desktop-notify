@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-desktop-notify",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Windows system notifications for DSH sessions: answer finished, approval needed, agent question, with toast actions that open the session or answer directly.",
   "type": "module",

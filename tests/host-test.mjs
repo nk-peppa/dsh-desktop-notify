@@ -75,7 +75,7 @@ const fakeCtx = {
 
 apply(fakeCtx)
 assert.equal(routes.size, 7, 'seven routes are mounted')
-for (const [path, route] of routes) assert.equal(route.auth, 'anonymous', `${path} keeps its own origin fence`)
+for (const [path, route] of routes) assert.equal(route.auth, 'required', `${path} requires an authenticated peer`)
 assert.ok(routes.has('/dsh-desktop-notify/capabilities'))
 assert.ok(routes.has('/dsh-desktop-notify/notify'))
 assert.ok(routes.has('/dsh-desktop-notify/agent-content'))

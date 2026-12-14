@@ -3,23 +3,24 @@
 Windows system notifications for DeepSeek Harness sessions. Repository:
 **https://github.com/nk-peppa/dsh-desktop-notify**
 
-This release (`0.3.0`) targets DeepSeek Harness **0.3.x** (verified against
+This release (`0.3.1`) targets DeepSeek Harness **0.3.x** (verified against
 `0.3.0-rc.2`). The previous release for DSH `0.2.x` is tagged `v0.2.0`.
 
 ### DSH 0.3 compatibility
 
-DSH 0.3 changed four surfaces this plugin uses. Version `0.2.0` is not
-compatible:
+DSH 0.3 changed four surfaces this plugin touches; version `0.2.0` is not
+updated for that release:
 
-- The local Host routes now explicitly use `auth: 'anonymous'`; DSH 0.3 defaults
-  undeclared routes to authenticated `required`, which would block the desktop
-  page's fetch calls. The plugin keeps its own loopback Host/Origin fence.
+- Local Host routes now pass through DSH's route admission layer. The routes
+  declare `auth: 'required'` (also the DSH 0.3 default) and keep the plugin's
+  own loopback Host/Origin fence. The desktop bridge forwards page requests
+  with its private session credential, so no anonymous route is needed.
 - `tools.register(tool, { when })` was removed. The
   `desktop_notification_content` tool and its system-prompt section are now
   registered and disposed as the Plugins-page switch changes.
-- The Session identity for tool calls moved from `exec.agent.session.id` to
-  `exec.agent.id`, so per-session finish-notification text uses the new field
-  (with an older-field fallback).
+- The public Agent handle now exposes the Session identity directly as
+  `exec.agent.id`. Per-session finish-notification text reads that field first
+  and keeps the older `exec.agent.session.id` fallback.
 - The Session status table is provided by the separate
   `@deepseek-ai/dsh-client-ui-session-status` client plugin. The browser half now
   injects `uiSession.sessionStatus` and declares that package in

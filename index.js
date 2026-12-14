@@ -931,16 +931,16 @@ export function apply(ctx) {
     host.effect(() => {
       startSpool()
       // DSH 0.3 route admission defaults to `required` (a live authenticated
-      // Peer). These routes are called by the local Web page; they stay
-      // anonymous and keep their own loopback/Origin fence instead.
+      // Peer). The desktop bridge forwards page fetches with its private
+      // session credential, so keep that admission and our origin fence.
       const routes = [
-        { kind: 'exact', path: `${ROUTE_PREFIX}/capabilities`, auth: 'anonymous', handler: handleCapabilities },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/diagnostics`, auth: 'anonymous', handler: handleDiagnostics },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/notify`, auth: 'anonymous', handler: handleNotify },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/dismiss`, auth: 'anonymous', handler: handleDismiss },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/acks`, auth: 'anonymous', handler: handleAcks },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/agent-content`, auth: 'anonymous', handler: handleAgentContent },
-        { kind: 'exact', path: `${ROUTE_PREFIX}/completion-content`, auth: 'anonymous', handler: handleCompletionContent },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/capabilities`, auth: 'required', handler: handleCapabilities },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/diagnostics`, auth: 'required', handler: handleDiagnostics },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/notify`, auth: 'required', handler: handleNotify },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/dismiss`, auth: 'required', handler: handleDismiss },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/acks`, auth: 'required', handler: handleAcks },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/agent-content`, auth: 'required', handler: handleAgentContent },
+        { kind: 'exact', path: `${ROUTE_PREFIX}/completion-content`, auth: 'required', handler: handleCompletionContent },
       ]
       const disposers = routes.map(route => host.webServer.register(route))
       logInfo(`mounted Windows notification routes (supported=${String(supported)})`)
